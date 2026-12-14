@@ -1,0 +1,31 @@
+# deepseek_search
+
+**描述：** 通过 DeepSeek 官方 `/v1/tools/search` 按 query 搜索网页，返回标题、链接、摘要和可选的正文。它是 DeepSeek 的一个具体行为，不是通用搜索协议。
+
+**假设：** 宿主在服务端提供 DeepSeek API key；工具不读取配置、环境变量或模型 profile。API key 只用于认证请求，不进入结果或错误消息。
+
+**参数注意：** `localization` 是服务端要求的 IP 地址，不是地区码。当前服务端拒绝 `cn` 这类非 IP 值；参考实现只修剪后透传，不在本地校验 IP。非法值仍按 `search_failed` 返回，带 HTTP 状态和提供方说明。宿主给模型的 schema 描述必须写清这一点。
+
+## 参考实现
+
+入口是 [search.ts](search.ts) 中的 `deepseekSearch(input, deps)`。认证传输、超时和中止在 [core/transport.ts](../core/transport.ts)。错误对象包含 `code`，HTTP 失败还包含 `status`；见 [core/errors.ts](../core/errors.ts)。
+
+## 验收契约
+
+- 输入包含 query，可带 count、是否带回正文、原始问题和本地化 IP；query 长度以 Unicode code point 计算。query 和 count 的接口边界在发出任何网络请求前检查。query 会被修剪；原始问题与本地化 IP 为空时不发送，原始问题超过 query 预算时截断。
+- 向官方 search 端点发出 JSON POST，带 Bearer 认证；请求体使用接口字段 `query`、`count`、`need_content`，并按需带 `ori_question` 和原样透传的 `localization`。
+- 结果只保留可用字段；可选字段为空时省略。每条正文按单条预算截断，截断时带 `contentTruncated: true`。返回的 count 是请求条数，不保证等于 results.length。
+- 空结果不是错误：返回 `results: []` 和一句如何修改 query 的提示。
+- 输入边界错误分别为 `invalid_query`、`invalid_count`；缺少 key 为 `search_unavailable`，此时不发出请求。
+- HTTP 失败为 `search_failed`，保留状态码和有限长度的提供方说明；超时为 `search_timeout`；调用方中止为 `search_aborted`。
+- 调用方的中止信号会停止正在进行的请求；服务超时与回合中止可区分。
+
+## 证据
+
+[search.test.ts](search.test.ts) 是确定性证据：它注入 fetch，覆盖请求映射、结果映射、空结果、边界、错误、超时和中止。它还记录 `localization` 被原样发送、服务端拒绝非 IP 值时的错误映射。它证明代码在给定响应下的行为，不证明 DeepSeek 当前的服务、搜索结果质量或计费策略。
+
+真实服务的证据需要运行 [live-probe.ts](../live-probe.ts)。它需要密钥和网络，会发产生计费的调用，不在默认测试中。
+
+## 就绪条件
+
+服务端运行环境要有可用的 DeepSeek API key、网络访问官方端点，以及全局 `fetch` / `AbortSignal`。参考实现还依赖 Node.js 的 TypeScript type stripping；目标如果换成自己的构建链，不需要保留这个运行方式。
