@@ -25,6 +25,12 @@
 
 真实服务的证据需要运行 [live-probe.ts](../live-probe.ts)。它需要密钥和网络，会发产生计费的调用，不在默认测试中。
 
+## 目标验收门槛
+
+- 目标自己的确定性测试必须覆盖参考测试的全部情形：请求映射、页面字段映射、缺失 title/content 为空串、截断标记、URL 边界（空、非 URL、非 HTTP/HTTPS、带用户名/密码、超长，且不发请求）、缺少 key 不发请求、HTTP 错误（含状态与提示、不含密钥）、超时与调用方中止可区分；只测其中几条不算通过。
+- 工具注册、schema 与描述必须传到模型；返回形状保留 `url/title/content/contentTruncated`，错误以可区分的错误码/说明透出，不能让失败变成空成功。
+- 真实服务兼容需要运行 `live-probe.ts` 或等价探针；没有跑过，不能把确定性测试说成真实服务证据。
+
 ## 就绪条件
 
 服务端运行环境要有可用的 DeepSeek API key、网络访问官方端点，以及全局 `fetch` / `AbortSignal`。参考实现还依赖 Node.js 的 TypeScript type stripping；目标如果换成自己的构建链，不需要保留这个运行方式。

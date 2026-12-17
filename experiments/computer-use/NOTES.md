@@ -34,20 +34,20 @@
 
 ## 目标胶水（移植映射表）
 
-这些不在参考实现里，但目标要接上它们才能完整工作：
+这些不在参考实现里；「必需」项是 README 验收契约与「目标验收门槛」的一部分，目标按自己的命名与形状实现，但缺项或只做部分测试都算未完成：
 
-| 参考实现 / 契约行为 | 目标里通常对应 |
-|---|---|
-| `createComputer({root, attachments})` 与 `run({tool, args}, signal)` | 宿主的工具注册：一个叫 `computer`（或别的名字）的工具，schema 至少含必需的 `tool` 字符串与可选的 `args` 对象，副作用等级高，执行时传入回合中止信号 |
-| `options.root`、`.softlet/computer/` scratch | 目标自己的临时目录位置；确保被 gitignore，且不同会话不会互删文件（参考实现用 UUID 文件名） |
-| `attachments.admit({data, name})` | 目标已有的不可变图片存储；`name` 只作输入名提示，内容寻址与媒体类型由目标决定 |
-| `{kind:"image", attachment, result}` | 目标已有图片结果形状（通常与 `read` 图片一致），再由 planner/上下文映射成模型可见的图片与文本 |
-| `tool:"list"` / `"describe"` | 模型侧的发现入口；工具描述与准则要告诉模型不确定参数时先 `describe`，以及 `list` 会随驱动变化 |
-| `resolveBinary()`、`CUA_DRIVER_BIN` | 目标的环境变量/配置面；不要把驱动二进制随细胞复制，安装与更新留在外部 |
-| `cua_driver_not_found`、`cua_driver_unavailable`、`cua_error`、`cua_timeout`、`aborted`、`args_must_be_object` 等 | 目标的工具错误面；可原样透出，也可映射成模型更易改正的说明，但不要让失败变成空成功 |
-| `CALL_TIMEOUT_MS`、`DAEMON_WAIT_MS`、`MAX_RESULT_CHARS` | 目标的单次调用预算、守护进程等待预算与结果截断预算；参考值是具体默认，不是跨细胞常量 |
-| `tool` 与 `describe` 的 schema 文本 | 目标给模型的准则：先观察再行动、坐标与 `element_token` 来自最近一次截图/状态、界面变化后重新取状态、多步动作用 `run_steps`、用 `session` 复用指针与快照、文件读写仍走文件工具、先看 `get_guide` 主题 |
-| 代理入口整体高副作用 | 目标的策略/契约派生；若需要只读与输入动作的权限区分，由目标决定是否另外拆工具或靠准则约束 |
+| 参考实现 / 契约行为 | 目标里通常对应 | 验收要求 |
+|---|---|---|
+| `createComputer({root, attachments})` 与 `run({tool, args}, signal)` | 宿主的工具注册：一个叫 `computer`（或别的名字）的工具，schema 至少含必需的 `tool` 字符串与可选的 `args` 对象，副作用等级高，执行时传入回合中止信号 | 必需；非法 `args` 不能被 schema 静默当 `{}`，必须返回明确错误 |
+| `options.root`、`.softlet/computer/` scratch | 目标自己的临时目录位置；确保被 gitignore，且不同会话不会互删文件（参考实现用 UUID 文件名） | 必需；所有退出路径（含守护进程拉起失败）清理临时文件 |
+| `attachments.admit({data, name})` | 目标已有的不可变图片存储；`name` 只作输入名提示，内容寻址与媒体类型由目标决定 | 必需；缺少接收面时拒绝截图而不是把字节塞回文本 |
+| `{kind:"image", attachment, result}` | 目标已有图片结果形状（通常与 `read` 图片一致），再由 planner/上下文映射成模型可见的图片与文本 | 必需 |
+| `tool:"list"` / `"describe"` | 模型侧的发现入口；工具描述与准则要告诉模型不确定参数时先 `describe`，以及 `list` 会随驱动变化 | 必需；模型可见准则要实际传给模型 |
+| `resolveBinary()`、`CUA_DRIVER_BIN` | 目标的环境变量/配置面；不要把驱动二进制随细胞复制，安装与更新留在外部 | 必需；解析顺序与参考一致，缺失报 `cua_driver_not_found` |
+| `cua_driver_not_found`、`cua_driver_unavailable`、`cua_error`、`cua_timeout`、`aborted`、`args_must_be_object` 等 | 目标的工具错误面；可原样透出，也可映射成模型更易改正的说明，但不要让失败变成空成功 | 必需；错误码/状态可区分 |
+| `CALL_TIMEOUT_MS`、`DAEMON_WAIT_MS`、`MAX_RESULT_CHARS` | 目标的单次调用预算、守护进程等待预算与结果截断预算；参考值是具体默认，不是跨细胞常量 | 目标决定具体数值，但需保留可测试的超时/等待缝隙 |
+| `tool` 与 `describe` 的 schema 文本 | 目标给模型的准则：先观察再行动、坐标与 `element_token` 来自最近一次截图/状态、界面变化后重新取状态、多步动作用 `run_steps`、用 `session` 复用指针与快照、文件读写仍走文件工具、先看 `get_guide` 主题 | 必需；内容由目标措辞，覆盖这些要点 |
+| 代理入口整体高副作用 | 目标的策略/契约派生；若需要只读与输入动作的权限区分，由目标决定是否另外拆工具或靠准则约束 | 必需；代理入口整体标为高副作用 |
 
 ## 行为取舍
 
@@ -75,4 +75,4 @@
 
 ## 证据分层
 
-确定性测试用假可执行文件覆盖代理逻辑与边界，便宜、可重复，是默认证据；它不说明真实驱动的 CLI 兼容性。`live-probe.ts` 是带真实驱动与真实桌面的只读探针，需要图形会话，不放进默认测试；它不执行输入动作，也不证明权限或坐标语义。点击/输入/拖拽、`run_steps` 批处理、权限被拒与守护进程未启动时的自动拉起，属于更强的真实证据层，必须在目标里按 [CHECKLIST.md](CHECKLIST.md) 逐项确认并留下演示、录屏或会话记录；没有跑过这些，就不能声称真实桌面操作在目标里可用。
+确定性测试用假可执行文件覆盖代理逻辑与边界，便宜、可重复，是默认证据；它不说明真实驱动的 CLI 兼容性。目标自己的确定性测试必须覆盖参考测试列出的全部情形（见 README「目标验收门槛」），只做其中几条基本用例不算通过。`live-probe.ts` 是带真实驱动与真实桌面的只读探针，需要图形会话，不放进默认测试；它不执行输入动作，也不证明权限或坐标语义；目标是声称兼容真实驱动时须移植或运行等价探针。点击/输入/拖拽、`run_steps` 批处理、权限被拒与守护进程未启动时的自动拉起，属于更强的真实证据层，必须在目标里按 [CHECKLIST.md](CHECKLIST.md) 逐项确认并留下演示、录屏或会话记录；没有跑过这些，就不能声称真实桌面操作在目标里可用。
